@@ -166,6 +166,9 @@ func (c *Checker) isLatestSemver(ctx context.Context, imageURL, currentSHA strin
 		return nil, false, err
 	}
 
+	// Copy before adding a digest, so the cached entry behind latestImage is
+	// never modified. Children and its elements are still shared with the
+	// cache and must stay read-only in this function.
 	result := *latestImage
 
 	latestImageV := semver.Parse(result.Tag)

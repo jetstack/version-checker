@@ -546,6 +546,69 @@ func TestIsLatestSemver(t *testing.T) {
 	}
 }
 
+// TestIsLatestSemverDoesNotMutateCache ensures isLatestSemver works on a copy
+// of the cached image tag, so repeated lookups keep matching a tag that was
+// re-pushed upstream.
+func TestIsLatestSemverDoesNotMutateCache(t *testing.T) {
+	tests := map[string]struct {
+		imageURL, currentSHA string
+		currentImage         *semver.SemVer
+		cached               *api.ImageTag
+		expTag               string
+	}{
+		"if the parent SHA differs from upstream": {
+			imageURL:     "docker.io",
+			currentSHA:   "123",
+			currentImage: semver.Parse("v1.2.4"),
+			cached: &api.ImageTag{
+				Tag: "v1.2.4",
+				SHA: "456",
+			},
+			expTag: "v1.2.4@456",
+		},
+		"if the child SHA differs from upstream": {
+			imageURL:     "docker.io",
+			currentSHA:   "123",
+			currentImage: semver.Parse("v1.2.4"),
+			cached: &api.ImageTag{
+				Tag: "v1.2.4",
+				Children: []*api.ImageTag{
+					{SHA: "456"},
+					{SHA: "789"},
+				},
+			},
+			expTag: "v1.2.4@456",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			expCached := *test.cached
+			if test.cached.Children != nil {
+				expCached.Children = make([]*api.ImageTag, len(test.cached.Children))
+				for i, child := range test.cached.Children {
+					childCopy := *child
+					expCached.Children[i] = &childCopy
+				}
+			}
+
+			checker := New(search.New().With(test.cached, nil))
+
+			for i := 0; i < 2; i++ {
+				latestImage, isLatest, err := checker.isLatestSemver(context.TODO(), test.imageURL, test.currentSHA, test.currentImage, nil)
+				require.NoError(t, err)
+
+				assert.Equal(t, test.expTag, latestImage.Tag,
+					"call %d returned unexpected tag", i+1)
+				assert.False(t, isLatest,
+					"call %d should not report the image as latest", i+1)
+				assert.Equal(t, expCached, *test.cached,
+					"call %d mutated the cached image", i+1)
+			}
+		})
+	}
+}
+
 func TestIsLatestSHA(t *testing.T) {
 	tests := map[string]struct {
 		imageURL, currentSHA string
