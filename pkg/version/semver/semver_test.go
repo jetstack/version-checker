@@ -172,6 +172,30 @@ func TestLessThan(t *testing.T) {
 			"v0.1.3-alpha.0", "v0.1.3-alpha.1",
 			true,
 		},
+		"v1.0.0-alpha.1 < v1.0.0-alpha.1.2": {
+			"v1.0.0-alpha.1", "v1.0.0-alpha.1.2",
+			true,
+		},
+		"v1.0.0-alpha.1.2 < v1.0.0-alpha.1": {
+			"v1.0.0-alpha.1.2", "v1.0.0-alpha.1",
+			false,
+		},
+		"v1.0.0-alpha < v1.0.0-alpha1": {
+			"v1.0.0-alpha", "v1.0.0-alpha1",
+			true,
+		},
+		"v1.0.0-alpha1 < v1.0.0-alpha": {
+			"v1.0.0-alpha1", "v1.0.0-alpha",
+			false,
+		},
+		"v1.0.1-alpha.1 < v1.0.0-alpha.1.2": {
+			"v1.0.1-alpha.1", "v1.0.0-alpha.1.2",
+			false,
+		},
+		"v1.0.0-alpha.1.2 < v1.0.1-alpha.1": {
+			"v1.0.0-alpha.1.2", "v1.0.1-alpha.1",
+			true,
+		},
 		"If first beta, false": {
 			"v0.1.3-beta.0", "v0.1.3-alpha.1",
 			false,

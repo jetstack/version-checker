@@ -63,8 +63,8 @@ func (s *SemVer) LessThan(other *SemVer) bool {
 	}
 
 	// Compare version numbers
-	if s.compareVersionNumbers(other) {
-		return true
+	if s.version != other.version {
+		return s.compareVersionNumbers(other)
 	}
 
 	// Compare pre-release metadata
@@ -86,19 +86,7 @@ func (s *SemVer) comparePreReleaseMetadata(other *SemVer) bool {
 	sWords := parseStringToWords(s.metadata)
 	otherWords := parseStringToWords(other.metadata)
 
-	l := len(sWords)
-	if len(otherWords) > l {
-		l = len(otherWords)
-	}
-
-	for i := 0; i < l; i++ {
-		if i > len(sWords)-1 {
-			return false
-		}
-		if i > len(otherWords)-1 {
-			return true
-		}
-
+	for i := 0; i < min(len(sWords), len(otherWords)); i++ {
 		if sWords[i].equal(otherWords[i]) {
 			continue
 		}
@@ -106,7 +94,7 @@ func (s *SemVer) comparePreReleaseMetadata(other *SemVer) bool {
 		return sWords[i].lessThan(otherWords[i])
 	}
 
-	return false
+	return len(sWords) < len(otherWords)
 }
 
 // Equal will return true if the given semver is equal.
