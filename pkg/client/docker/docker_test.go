@@ -135,4 +135,28 @@ func TestTags(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "unexpected image")
 	})
+
+	t.Run("error on non-200 status code with JSON body", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"object not found","errinfo":{}}`))
+		}))
+		defer server.Close()
+
+		client := &Client{
+			Client: server.Client(),
+			log:    log,
+			Options: Options{
+				Token: "testtoken",
+			},
+		}
+		client.Transport = &hostnameOverride{RT: server.Client().Transport, Host: server.URL}
+
+		tags, err := client.Tags(ctx, "NOT USED!", "testrepo", "testimage")
+		assert.Nil(t, tags)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "404")
+		assert.Contains(t, err.Error(), "object not found")
+	})
 }

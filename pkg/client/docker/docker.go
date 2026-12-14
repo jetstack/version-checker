@@ -186,6 +186,10 @@ func (c *Client) doRequest(ctx context.Context, url string) (*TagResponse, error
 		return nil, err
 	}
 
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected image tags response status %d: %s", resp.StatusCode, body)
+	}
+
 	response := new(TagResponse)
 	if err := json.Unmarshal(body, response); err != nil {
 		return nil, fmt.Errorf("unexpected image tags response: %s", body)
