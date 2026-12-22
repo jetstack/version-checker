@@ -2,6 +2,7 @@ package oci
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -91,6 +92,16 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 	wg.Add(len(tags))
 	mu := sync.Mutex{}
 
+	// Collect per-tag errors so that a lookup where every manifest fetch
+	// failed is reported as a failure rather than an empty tag list.
+	var errs []error
+	errMu := sync.Mutex{}
+	recordErr := func(err error) {
+		errMu.Lock()
+		defer errMu.Unlock()
+		errs = append(errs, err)
+	}
+
 	// Lets lookup all the child Manifests (where applicable)
 	for _, tag := range tags {
 		go func(repo name.Repository, tag string) {
@@ -103,6 +114,7 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 			t, err := name.NewTag(repo.Name() + ":" + tag)
 			if err != nil {
 				log.Errorf("parsing Tag: %s", err)
+				recordErr(fmt.Errorf("tag %q: parsing Tag: %w", tag, err))
 				return
 			}
 
@@ -110,6 +122,7 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 			manifest, err := c.puller.Get(ctx, t)
 			if err != nil {
 				log.Errorf("getting manifest: %s", err)
+				recordErr(fmt.Errorf("tag %q: getting manifest: %w", tag, err))
 				return
 			}
 
@@ -120,6 +133,7 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 			ts, err := discoverTimestamp(manifest.Annotations)
 			if err != nil {
 				log.Errorf("Unable to discover Timestamp: %s", err)
+				recordErr(fmt.Errorf("tag %q: Unable to discover Timestamp: %w", tag, err))
 				return
 			}
 
@@ -135,11 +149,13 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 				imgidx, err := manifest.ImageIndex()
 				if err != nil {
 					log.Errorf("getting ImageIndex: %s", err)
+					recordErr(fmt.Errorf("tag %q: getting ImageIndex: %w", tag, err))
 					return
 				}
 				idxman, err := imgidx.IndexManifest()
 				if err != nil {
 					log.Errorf("getting IndexManifest: %s", err)
+					recordErr(fmt.Errorf("tag %q: getting IndexManifest: %w", tag, err))
 					return
 				}
 				for _, img := range idxman.Manifests {
@@ -155,11 +171,13 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 				img, err := manifest.Image()
 				if err != nil {
 					log.Errorf("unable to collect image from manifest: %s", err)
+					recordErr(fmt.Errorf("tag %q: unable to collect image from manifest: %w", tag, err))
 					return
 				}
 				sha, err := img.Digest()
 				if err != nil {
 					log.Errorf("unable to collect digest from manifest: %s", err)
+					recordErr(fmt.Errorf("tag %q: unable to collect digest from manifest: %w", tag, err))
 					return
 				}
 				baseTag.SHA = sha.String()
@@ -171,6 +189,10 @@ func (c *Client) Manifests(ctx context.Context, repo name.Repository, tags []str
 	}
 	// Wait for everything to complete!
 	wg.Wait()
+
+	if len(fulltags) == 0 && len(errs) > 0 {
+		return nil, fmt.Errorf("fetching manifests for %d tags: %w", len(tags), errors.Join(errs...))
+	}
 
 	return fulltags, err
 }
