@@ -22,7 +22,7 @@ func (c *Client) getACRClient(ctx context.Context, host string) (*acrClient, err
 	c.cacheMu.Lock()
 	defer c.cacheMu.Unlock()
 
-	if client, ok := c.cachedACRClient[host]; ok && time.Now().After(client.tokenExpiry) {
+	if client, ok := c.cachedACRClient[host]; ok && time.Now().Before(client.tokenExpiry) {
 		return client, nil
 	}
 
