@@ -533,3 +533,49 @@ func (m *MockClient) Tags(ctx context.Context, img string) ([]api.ImageTag, erro
 	args := m.Called(ctx, img)
 	return args.Get(0).([]api.ImageTag), args.Error(1)
 }
+
+func TestResolveSHAToTag(t *testing.T) {
+	imageURL := "example.com/myimage"
+	clientTags := []api.ImageTag{
+		{Tag: "0.9.0", SHA: ""},
+		{Tag: "1.2.3", SHA: "sha256:deadbeef"},
+	}
+
+	tests := map[string]struct {
+		sha  string
+		want string
+	}{
+		"empty sha resolves nothing": {
+			sha:  "",
+			want: "",
+		},
+		"known sha resolves to its tag": {
+			sha:  "sha256:deadbeef",
+			want: "1.2.3",
+		},
+		"unknown sha resolves nothing": {
+			sha:  "sha256:unknown",
+			want: "",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			mockClient := &MockClient{}
+			mockClient.On("Tags", mock.Anything, imageURL).Return(clientTags, nil)
+
+			log := logrus.NewEntry(logrus.New())
+			v := &Version{
+				log:    log,
+				client: mockClient,
+			}
+			v.imageCache = cache.New(log, time.Minute, v)
+
+			tag, err := v.ResolveSHAToTag(context.Background(), imageURL, tc.sha)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, tag)
+
+			mockClient.AssertExpectations(t)
+		})
+	}
+}
