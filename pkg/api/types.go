@@ -18,6 +18,13 @@ type ImageTag struct {
 }
 
 func (i *ImageTag) MatchesSHA(sha string) bool {
+	// An empty SHA matches nothing. Tags without a digest carry an
+	// empty SHA, and an empty lookup SHA means no digest was
+	// resolved, so the zero value on both sides must not be treated
+	// as a positive match.
+	if sha == "" {
+		return false
+	}
 	if sha == i.SHA {
 		return true
 	}
