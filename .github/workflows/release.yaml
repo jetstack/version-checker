@@ -119,7 +119,7 @@ jobs:
           toTag: "main"
 
       - name: Create Release PR
-        uses: devops-infra/action-pull-request@v1.4.0
+        uses: devops-infra/action-pull-request@v1.4.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           target_branch: main
