@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -154,6 +156,41 @@ func TestClientTags(t *testing.T) {
 			assert.ElementsMatch(t, tc.wantTags, gotTags)
 		})
 	}
+}
+
+func TestClientTagsManifestErrors(t *testing.T) {
+	ctx := context.Background()
+
+	reg := registry.New(
+		registry.Logger(log.New(io.Discard, "", log.LstdFlags)),
+		registry.WithReferrersSupport(false),
+	)
+	failManifests := false
+	r := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if failManifests && strings.Contains(req.URL.Path, "/manifests/") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		reg.ServeHTTP(w, req)
+	}))
+	t.Cleanup(r.Close)
+	u, err := url.Parse(r.URL)
+	require.NoError(t, err)
+	host := u.Host
+
+	repo, err := name.NewRepository(fmt.Sprintf("%s/foo/bar", host))
+	require.NoError(t, err)
+	for _, tag := range []string{"a", "b"} {
+		require.NoError(t, remote.Write(repo.Tag(tag), empty.Image))
+	}
+
+	c, err := New(new(Options), logrus.NewEntry(logrus.New()))
+	require.NoError(t, err)
+
+	failManifests = true
+	gotTags, err := c.Tags(ctx, host, "foo", "bar")
+	require.Error(t, err)
+	assert.Empty(t, gotTags)
 }
 
 func TestClientRepoImageFromPath(t *testing.T) {
