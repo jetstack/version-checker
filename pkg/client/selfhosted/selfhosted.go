@@ -220,15 +220,15 @@ func (c *Client) Tags(ctx context.Context, host, repo, image string) ([]api.Imag
 
 		util.BuildTags(tags, tag, &current)
 
+		// Add each manifest list entry as a child, with its own digest and platform
 		for _, manifest := range manifestListResponse.Manifests {
-
-			// If we didn't get a SHA from the inital call,
-			// lets set it from the manifestList
-			if current.SHA == "" && manifest.Digest != "" {
-				current.SHA = manifest.Digest
-			}
-
-			util.BuildTags(tags, tag, &current)
+			util.BuildTags(tags, tag, &api.ImageTag{
+				Tag:          tag,
+				SHA:          manifest.Digest,
+				Timestamp:    timestamp,
+				OS:           manifest.Platform.OS,
+				Architecture: manifest.Platform.Architecture,
+			})
 		}
 	}
 	return util.TagMaptoList(tags), nil

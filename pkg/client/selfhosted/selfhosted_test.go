@@ -165,10 +165,12 @@ func TestTags(t *testing.T) {
 				switch acpt {
 				// If we have multiple formats...
 				case strings.Join([]string{dockerAPIv2Header, dockerAPIv2ManifestList}, ","):
+					w.Header().Add("Docker-Content-Digest", "sha256:manifestlist")
 					w.WriteHeader(http.StatusOK)
 					_ = json.NewEncoder(w).Encode(V2ManifestListResponse{
 						Manifests: []V2ManifestListEntry{
 							{Digest: "asjhfvbasjhbfsaj", Platform: api.Platform{OS: api.OS("Linux"), Architecture: api.Architecture("arm64")}},
+							{Digest: "sha256:amd64digest", Platform: api.Platform{OS: api.OS("Linux"), Architecture: api.Architecture("amd64")}},
 						},
 					})
 
@@ -223,6 +225,21 @@ func TestTags(t *testing.T) {
 			assert.NoError(t, err)
 			require.Len(t, tags, 1)
 			assert.Equal(t, "v2.2.0", tags[0].Tag)
+			assert.Equal(t, "sha256:manifestlist", tags[0].SHA)
+
+			// Each manifest list entry should be its own child, carrying
+			// that entry's digest and platform.
+			require.Len(t, tags[0].Children, 2)
+			assert.Equal(t, "asjhfvbasjhbfsaj", tags[0].Children[0].SHA)
+			assert.Equal(t, api.OS("Linux"), tags[0].Children[0].OS)
+			assert.Equal(t, api.Architecture("arm64"), tags[0].Children[0].Architecture)
+			assert.Equal(t, "sha256:amd64digest", tags[0].Children[1].SHA)
+			assert.Equal(t, api.OS("Linux"), tags[0].Children[1].OS)
+			assert.Equal(t, api.Architecture("amd64"), tags[0].Children[1].Architecture)
+
+			assert.True(t, tags[0].MatchesSHA("sha256:manifestlist"))
+			assert.True(t, tags[0].MatchesSHA("asjhfvbasjhbfsaj"))
+			assert.True(t, tags[0].MatchesSHA("sha256:amd64digest"))
 		})
 	})
 
